@@ -1,0 +1,17 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# requirements.txt — LSTM Stock Predictor API
+# Tech Challenge Fase 4 — Pos Tech MLET
+# ──────────────────────────────────────────────────────────────────────────────
+
+# API
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+pydantic==2.11.4
+
+# ML / Modelo
+tensorflow==2.19.0
+scikit-learn==1.6.1
+numpy==1.26.4
+
+# Monitoramento (expõe /metrics no formato Prometheus)
+prometheus-fastapi-instrumentator==7.1.0

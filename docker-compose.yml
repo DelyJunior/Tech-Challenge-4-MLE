@@ -1,0 +1,72 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# docker-compose.yml — Stack completa: API + Prometheus + Grafana
+#
+# Uso:
+#   docker compose up --build
+#
+# Serviços:
+#   API        → http://localhost:8000
+#   Swagger UI → http://localhost:8000/docs
+#   Prometheus → http://localhost:9090
+#   Grafana    → http://localhost:3000  (admin / admin)
+# ──────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── API Principal ──────────────────────────────────────────────────────────
+  api:
+    build: .
+    container_name: lstm_stock_api
+    ports:
+      - "8000:8000"
+    volumes:
+      # Artefatos de ML montados em runtime (não embutidos na imagem)
+      - ./model_weights.h5:/app/model_weights.h5:ro
+      - ./config.json:/app/config.json:ro
+      - ./scaler_financeiro.pkl:/app/scaler_financeiro.pkl:ro
+    environment:
+      - TF_CPP_MIN_LOG_LEVEL=2
+      - ARTIFACTS_DIR=/app
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+  # ── Prometheus ─────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  # ── Grafana ────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+
+volumes:
+  prometheus_data:
+  grafana_data:
