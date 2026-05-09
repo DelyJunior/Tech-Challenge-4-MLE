@@ -1,15 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Dockerfile — LSTM Stock Predictor API
 #
-# Build:
+# Build local:
 #   docker build -t lstm-stock-api .
-#
-# Run:
-#   docker run -p 8000:8000 \
-#     -v $(pwd)/model_weights.h5:/app/model_weights.h5 \
-#     -v $(pwd)/config.json:/app/config.json \
-#     -v $(pwd)/scaler_financeiro.pkl:/app/scaler_financeiro.pkl \
-#     lstm-stock-api
+#   docker run -p 8000:8000 lstm-stock-api
 # ──────────────────────────────────────────────────────────────────────────────
 
 FROM python:3.11-slim
@@ -39,8 +33,8 @@ RUN pip install --no-cache-dir --upgrade pip \
 # Código-fonte
 COPY main.py inference.py schemas.py monitoring.py ./
 
-# Artefatos de ML (opcionalmente embutidos; preferível via volume em produção)
-# COPY model_weights.h5 config.json scaler_financeiro.pkl ./
+# Artefatos de ML — embutidos na imagem (obrigatório para Render e outros PaaS)
+COPY model_weights.h5 config.json scaler_financeiro.pkl ./
 
 EXPOSE 8000
 
