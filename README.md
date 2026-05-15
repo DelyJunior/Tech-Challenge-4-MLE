@@ -1,92 +1,111 @@
-# LSTM Stock Predictor — API de Predição de Ações
+# LSTM Stock Predictor — API de Predição de Preços de Ações
 
-API RESTful com **FastAPI** servindo um modelo **LSTM** para predição do preço de fechamento da **Amazon (AMZN)**. Entregável do **Tech Challenge Fase 4 — Pos Tech MLET**.
+API RESTful desenvolvida com **FastAPI** para servir um modelo **LSTM** treinado sobre dados históricos de **16 ações brasileiras** listadas na B3. Entregável do **Tech Challenge Fase 4 — Pos Tech MLET**.
+
+---
+
+## Sobre o Modelo
+
+O modelo foi treinado com dados do **Yahoo Finance** (2018–2026) para as seguintes ações:
+
+`TOTS3.SA` · `LWSA3.SA` · `INTB3.SA` · `BMOB3.SA` · `POSI3.SA` · `NVDC34.SA` · `GOGL34.SA` · `AAPL34.SA` · `MSFT34.SA` · `M1TA34.SA` · `AMZO34.SA` · `A1MD34.SA` · `ITLC34.SA` · `CSCO34.SA` · `ADBE34.SA` · `CRMB34.SA`
+
+### Arquitetura
+
+```
+Input  → (4 timesteps × 6 features)
+LSTM   → 60 unidades  (return_sequences=True)
+Dropout → 0.3
+LSTM   → 50 unidades  (return_sequences=False)
+Dropout → 0.3
+Dense  → 25 unidades
+Dense  → 1 unidade    (preço previsto)
+```
+
+### Features de entrada (por timestep)
+
+| # | Feature | Descrição |
+|---|---------|-----------|
+| 1 | `Close` | Preço de fechamento |
+| 2 | `Log_Return` | log(Close_t / Close_{t-1}) |
+| 3 | `Price_Change` | Close_t − Close_{t-1} |
+| 4 | `Pct_Change` | Variação percentual |
+| 5 | `Rolling_Mean` | Média dos 4 fechamentos |
+| 6 | `Rolling_Std` | Desvio padrão dos 4 fechamentos |
+
+### Split de treino / validação / teste
+
+Divisão feita **dentro de cada ação** para preservar a ordem temporal:
+
+| Split | Proporção |
+|-------|-----------|
+| Treino | 70% |
+| Validação | 15% |
+| Teste | 15% |
 
 ---
 
 ## Estrutura do Projeto
 
 ```
-.
-├── main.py                    # Aplicação FastAPI (endpoints)
+files/
+├── main.py                    # Aplicação FastAPI
 ├── inference.py               # Carregamento do modelo e inferência
 ├── schemas.py                 # Schemas Pydantic (request / response)
 ├── monitoring.py              # Tracker de métricas em memória
 ├── requirements.txt           # Dependências Python
 ├── Dockerfile                 # Container da API
 ├── docker-compose.yml         # Stack: API + Prometheus + Grafana
-│
-├── model_weights.h5           # ← pesos do modelo (gerado pelo notebook)
-├── config.json                # ← arquitetura do modelo (gerado pelo notebook)
-├── scaler_financeiro.pkl      # ← scaler do treino (gerado pelo notebook)
-│
+├── model_weights.h5           # Pesos do modelo (Keras 3)
+├── config.json                # Arquitetura do modelo
+├── scaler_financeiro.pkl      # MinMaxScaler do treino
 └── monitoring/
     ├── prometheus.yml
-    └── grafana/
-        └── provisioning/
-            └── datasources/
-                └── prometheus.yml
+    └── grafana/provisioning/datasources/prometheus.yml
 ```
 
 ---
 
-## Pré-requisitos
+## Requisitos
 
-| Ferramenta     | Versão mínima |
-|----------------|---------------|
-| Python         | 3.11          |
-| Docker         | 24            |
-| Docker Compose | v2            |
+| Ferramenta | Versão |
+|------------|--------|
+| Python | 3.11 |
+| Docker | 24+ |
+| Docker Compose | v2 |
 
 ---
 
 ## Instalação e Execução
 
-### 1. Gerar os artefatos de ML
-
-Execute o notebook `nn_training.ipynb` até o final. Os artefatos necessários são:
-
-```
-model_weights.h5        ← pesos do modelo
-config.json             ← arquitetura (Sequential Keras)
-scaler_financeiro.pkl   ← MinMaxScaler do treino
-```
-
-Coloque todos na mesma pasta do `main.py`.
-
-### 2. Rodar localmente (sem Docker)
+### Localmente (sem Docker)
 
 ```bash
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
-Acesse a documentação interativa em: http://localhost:8000/docs
+Acesse a documentação interativa: http://localhost:8000/docs
 
-### 3. Rodar com Docker
+### Com Docker
 
 ```bash
 docker build -t lstm-stock-api .
-
-docker run -p 8000:8000 \
-  -v $(pwd)/model_weights.h5:/app/model_weights.h5 \
-  -v $(pwd)/config.json:/app/config.json \
-  -v $(pwd)/scaler_financeiro.pkl:/app/scaler_financeiro.pkl \
-  lstm-stock-api
+docker run -p 8000:8000 lstm-stock-api
 ```
 
-### 4. Stack completa com Prometheus + Grafana
+### Stack completa com Prometheus + Grafana
 
 ```bash
 docker compose up --build
 ```
 
-| Serviço        | URL                            |
-|----------------|--------------------------------|
-| API            | http://localhost:8000          |
-| Swagger UI     | http://localhost:8000/docs     |
-| Prometheus     | http://localhost:9090          |
-| Grafana        | http://localhost:3000 (admin/admin) |
+| Serviço | URL |
+|---------|-----|
+| API | http://localhost:8000 |
+| Swagger UI | http://localhost:8000/docs |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3000 (admin / admin) |
 
 ---
 
@@ -101,10 +120,9 @@ Verifica se a API e o modelo estão operacionais.
   "status": "ok",
   "model_loaded": true,
   "model_info": {
-    "timesteps": 60,
-    "n_features": 9,
-    "n_input": 4,
-    "ticker": "AMZN"
+    "timesteps": 4,
+    "n_features": 6,
+    "n_input": 4
   }
 }
 ```
@@ -113,7 +131,7 @@ Verifica se a API e o modelo estão operacionais.
 
 ### `GET /metrics`
 
-Métricas de uso acumuladas em memória.
+Métricas de uso e performance acumuladas em memória.
 
 ```json
 {
@@ -135,61 +153,92 @@ Recebe os **preços de fechamento dos últimos 4 pregões** e retorna a previsã
 **Request:**
 ```json
 {
-  "prices": [185.20, 186.50, 184.30, 187.10]
+  "prices": [13.40, 14.00, 13.50, 14.10]
 }
 ```
 
-| Campo    | Tipo          | Obrigatório | Descrição                                          |
-|----------|---------------|-------------|----------------------------------------------------|
-| `prices` | `list[float]` | ✅           | Exatamente **4** preços positivos, ordem crescente |
+| Campo | Tipo | Obrigatório | Descrição |
+|-------|------|-------------|-----------|
+| `prices` | `list[float]` | ✅ | Exatamente **4** preços positivos em ordem cronológica |
+
+> O endpoint aceita exatamente **4 observações**, conforme especificado pelo coordenador do curso. O tamanho da lista está documentado no schema do endpoint e validado automaticamente pelo Pydantic.
 
 **Response:**
 ```json
 {
-  "predicted_close": 188.75,
-  "input_prices": [185.20, 186.50, 184.30, 187.10],
+  "predicted_close": 14.32,
+  "input_prices": [13.40, 14.00, 13.50, 14.10],
   "latency_ms": 92.3
 }
 ```
 
 **Exemplo com curl:**
 ```bash
-curl -X POST http://localhost:8000/predict \
+curl -X POST https://lstm-stock-api-ph0n.onrender.com/predict \
   -H "Content-Type: application/json" \
-  -d '{"prices": [185.20, 186.50, 184.30, 187.10]}'
+  -d '{"prices": [13.40, 14.00, 13.50, 14.10]}'
 ```
 
 ---
 
-## Monitoramento
+## Monitoramento (Parte 5 do Tech Challenge)
 
-### Métricas em memória (`/metrics`)
+### Métricas em memória — `/metrics`
 
-O módulo `monitoring.py` rastreia em memória de forma thread-safe:
+O módulo `monitoring.py` rastreia de forma thread-safe:
+
 - Total de requisições e erros
 - Latência média, P95 e P99
-- Janela deslizante de 100 requisições para detecção de pico de erros (alerta no log quando error rate > 20%)
+- Janela deslizante de 100 requisições com alerta automático no log quando a taxa de erro supera 20%
 
 ### Prometheus + Grafana
 
 A lib `prometheus-fastapi-instrumentator` expõe métricas no endpoint `/metrics` no formato Prometheus. O Grafana consome via datasource pré-configurado.
 
-Principais métricas disponíveis:
-- `http_requests_total` — total de requisições por método e status HTTP
-- `http_request_duration_seconds` — histograma de latência
-- `http_requests_in_progress` — requisições em andamento
+| Métrica | Descrição |
+|---------|-----------|
+| `http_requests_total` | Total de requisições por método e status HTTP |
+| `http_request_duration_seconds` | Histograma de latência |
+| `http_requests_in_progress` | Requisições em andamento |
+
+---
+
+## Deploy em Produção
+
+A API está disponível em:
+
+```
+https://lstm-stock-api-ph0n.onrender.com
+```
+
+| URL | Descrição |
+|-----|-----------|
+| `/docs` | Swagger UI interativo |
+| `/health` | Status da API |
+| `/metrics` | Métricas de uso |
+| `/predict` | Endpoint de predição |
+
+### Atualizar o deploy
+
+Qualquer `git push` na branch `main` dispara um novo deploy automático no Render:
+
+```bash
+git add .
+git commit -m "update: novos artefatos do modelo"
+git push
+```
 
 ---
 
 ## Variáveis de Ambiente
 
-| Variável              | Padrão                | Descrição                              |
-|-----------------------|-----------------------|----------------------------------------|
-| `ARTIFACTS_DIR`       | pasta do `main.py`    | Diretório onde os artefatos de ML estão|
-| `MODEL_WEIGHTS_FILE`  | `model_weights.h5`    | Nome do arquivo de pesos               |
-| `MODEL_CONFIG_FILE`   | `config.json`         | Nome do arquivo de configuração        |
-| `SCALER_FILE`         | `scaler_financeiro.pkl` | Nome do arquivo do scaler            |
-| `TF_CPP_MIN_LOG_LEVEL`| `2`                   | Reduz logs verbosos do TensorFlow      |
+| Variável | Padrão | Descrição |
+|----------|--------|-----------|
+| `ARTIFACTS_DIR` | pasta do `main.py` | Diretório dos artefatos de ML |
+| `MODEL_WEIGHTS_FILE` | `model_weights.h5` | Nome do arquivo de pesos |
+| `MODEL_CONFIG_FILE` | `config.json` | Nome do arquivo de configuração |
+| `SCALER_FILE` | `scaler_financeiro.pkl` | Nome do arquivo do scaler |
+| `TF_CPP_MIN_LOG_LEVEL` | `2` | Reduz logs verbosos do TensorFlow |
 
 ---
 
